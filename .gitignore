@@ -1,0 +1,10 @@
+local/
+.venv/
+
+工作台.html
+*.zip
+
+.DS_Store
+.env*
+node_modules/
+__pycache__/

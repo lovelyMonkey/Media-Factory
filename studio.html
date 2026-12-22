@@ -1,0 +1,64 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>纸页 · 双平台编辑室</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1190px;background:#f6f5ef;color:#263b34;font:15px/1.65 system-ui;padding:24px}header,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{border-bottom:1px solid #ccd2c9;padding-bottom:19px}b{font:700 25px serif}small{letter-spacing:2px;color:#6c796e}main{display:grid;grid-template-columns:1fr 1fr;gap:5%;margin-top:24px}textarea,input:not([type=checkbox]),select,button{font:inherit;color:inherit;border:1px solid #ced4cb;border-radius:10px;padding:9px 13px;background:white}textarea,input:not([type=checkbox]){width:100%;margin:6px 0}button{cursor:pointer}button:hover{border-color:#426357}button:disabled{opacity:.55}.go{background:#224e40;color:white}h2{margin:12px 0;font:600 22px serif}label{margin-right:14px}input{accent-color:#235749}aside{background:#e6eae2;padding:22px;border-radius:18px;align-self:start;position:sticky;top:12px}canvas{width:100%;display:block}#gallery{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin-top:16px}a{color:#325648;display:block;text-decoration:none;font-size:13px}#msg{color:#914322}details{margin:12px 0}summary{cursor:pointer}@media(max-width:760px){main{display:block}aside{position:static;margin-top:20px}}
+</style>
+<header><b>纸页　<small>MEDIA FACTORY</small></b><select id="role"><option value="mom">亲子生活</option><option value="tech">AI 与建站</option></select></header>
+<main><section><h2>01　今天想分享什么？</h2>
+<textarea id="brief" rows="5" maxlength="6500" placeholder="像发微信一样说说你的想法，或粘贴原稿。每段之间空一行，方便直接拆成卡片。"></textarea>
+<div><label><input type="checkbox" id="red" checked>小红书图文</label><label><input type="checkbox" id="wx" checked>公众号正文</label><label><input type="checkbox" id="pair" checked>双封面</label></div>
+<p><nav><button id="split">原文拆页 · 免费</button><button id="ai" class="go">请 Codex 写稿</button></nav></p>
+<small id="mode"></small><div id="msg" role="status"></div>
+<details id="manual"><summary>从 Codex 粘贴成稿</summary><textarea id="raw" placeholder="粘贴 JSON"></textarea><button id="apply">应用文案</button></details>
+<h2>02　调整文案</h2>
+<input id="title" placeholder="公众号标题"><input id="square" placeholder="方图短标题"><textarea id="article" rows="4" placeholder="正文"></textarea>
+<input id="headline" placeholder="小红书标题"><textarea id="note" rows="3" placeholder="笔记正文"></textarea>
+卡片 · 每页首行是标题，空一行换页<textarea id="cards" rows="6"></textarea>
+照片按文件名依次配图，仅本地使用<input type="file" accept="image/jpeg,image/png,image/webp" multiple id="photos">
+<nav><button id="save">保存文案 JSON</button><button id="refresh" class="go">更新预览</button></nav></section>
+<aside><nav><b>出稿预览</b><small>点击单张下载</small></nav><p id="hint">用示例试排，或在左侧输入你的内容。</p><div id="links"></div><div id="gallery"></div></aside></main>
+<script>
+const $=id=>document.getElementById(id),v=id=>$(id).value.trim(),online=location.protocol==='http:',keys=['title','square','article','headline','note','cards']
+const blocks=t=>t.split(/\n\s*\n/).filter(Boolean)
+function draft(){return {...Object.fromEntries(keys.map(k=>[k,v(k)])),article:blocks(v('article')),cards:blocks(v('cards')).map(t=>{let [h,...r]=t.split('\n');return [h,r.join('\n')]})}}
+function fill(d){for(let k of keys)$(k).value=k==='cards'?(d.cards||[]).map(c=>c.slice(0,2).join('\n')).join('\n\n'):k==='article'?(d.article||[]).join('\n\n'):d[k]||'';preview()}
+function parse(t){try{fill(JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1)))}catch{$('msg').textContent='请检查 JSON 格式'}}
+$('apply').onclick=()=>parse(v('raw'))
+$('split').onclick=()=>{let a=blocks(v('brief'));if(!a.length)return $('msg').textContent='先填入原稿';let h=a[0].split('\n')[0].slice(0,16);fill({title:h,square:h.slice(0,8),headline:h,note:v('brief'),article:a,cards:a.map((s,i)=>[i?'第 '+(i+1)+' 页':h,i?s:s.slice(h.length)])})}
+$('mode').textContent=online?'写稿会发送需求文字给 Codex，照片留在本机。':'离线模式 · 写稿按钮复制指令，粘贴到 Codex 即可。'
+$('ai').onclick=async()=>{
+let fields=[$('red').checked?'"headline":"标题","note":"笔记","cards":[["页标题","内容"]]':'',$('wx').checked?'"article":["段落"]':'',$('wx').checked||$('pair').checked?'"title":"公众号标题"':'',$('pair').checked?'"square":"方图短标题"':''].filter(Boolean)
+if(!fields.length||!v('brief'))return $('msg').textContent='填写需求并选择产物'
+let s='为'+$('role').selectedOptions[0].textContent+'写稿。仅返回 JSON {'+fields.join(',')+'}。若有卡片做4至6页，每页标题14字以内，正文65字以内。使用真实素材，不编造经历或数据。需求：'+v('brief')
+$('ai').disabled=true;$('msg').textContent='处理中…'
+try{if(!online)throw Error()
+let r=await fetch('/write',{method:'POST',headers:{'x-studio':'1'},body:s});if(!r.ok)throw Error();let t=await r.text();$('raw').value=t;parse(t)}
+catch{$('manual').open=true;$('raw').value=s;$('raw').select();$('msg').textContent=document.execCommand('copy')?'指令已复制，发给 Codex，再粘回 JSON。':'请复制下方指令到 Codex，粘回 JSON。'}finally{$('ai').disabled=false}}
+function link(name,href,parent,canvas){let a=document.createElement('a');a.download=name;a.href=href;a.textContent='↓ '+name;if(canvas)a.prepend(canvas);$(parent).append(a);return a}
+const data=s=>'data:text/plain;charset=utf-8,'+encodeURIComponent(s)
+$('save').onclick=()=>{let a=link('draft.json',data(JSON.stringify(draft())),'links');a.click();a.remove()}
+let rev=0
+async function preview(){
+let n=++rev,d=draft(),mom=v('role')==='mom',files=[...$('photos').files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}))
+$('gallery').replaceChildren();$('links').replaceChildren();$('msg').textContent='';$('hint').textContent='修改文字后点更新预览。'
+async function draw(name,w,h,title,body='',photo){
+if(!title)throw Error('请填写标题')
+let c=document.createElement('canvas');c.width=w;c.height=h;let g=c.getContext('2d'),accent=mom?'#975335':'#1649e8'
+g.fillStyle=mom?'#fff8ed':'#eef3ff';g.fillRect(0,0,w,h);g.fillStyle=accent;g.font='32px Arial';g.fillText(mom?'FAMILY   /   NOTES':'WEB   /   FIELD NOTES',80,86);g.fillRect(80,120,w-160,7)
+let y=w===h?390:180
+if(photo){let b=await createImageBitmap(photo),s=Math.min((w-160)/b.width,580/b.height);g.drawImage(b,(w-b.width*s)/2,y,b.width*s,b.height*s);y+=b.height*s+35;b.close()}
+function line(t,size,bold){g.font=(bold?'700 ':'400 ')+size+'px "PingFang SC",sans-serif';g.textBaseline='top';for(let row of t.split('\n')){let buf='';for(let ch of row){if(g.measureText(buf+ch).width>w-160){g.fillText(buf,80,y);y+=size*1.4;buf=''}buf+=ch}g.fillText(buf,80,y);y+=size*1.4}}
+g.fillStyle=mom?'#402f28':'#102143';line(title,88,true);if(body){y+=30;line(body,48,false)}
+if(y>h-65)throw Error(name+' 文字过长，请缩短或拆页')
+if(n===rev)link(name+'.png',c.toDataURL(),'gallery',c)}
+try{
+if($('wx').checked)link('公众号.txt',data(d.title+'\n\n'+v('article')),'links')
+if($('red').checked){if(d.cards.length>9)throw Error('请拆为最多9页');link('小红书.txt',data(d.headline+'\n'+d.note),'links');for(let [i,c] of d.cards.entries())await draw(String(i+1).padStart(2,'0'),1080,1440,...c,files[i])}
+if($('pair').checked){await draw('横版',1680,720,d.title);await draw('方版',1080,1080,d.square)}
+}catch(e){$('msg').textContent=e.message;$('hint').textContent=e.message}}
+$('refresh').onclick=preview
+for(let k of ['role','red','wx','pair','photos'])$(k).onchange=preview
+let h=v('role')==='mom'?'选家居服，先看室温':'建站后，先查收录'
+$('hint').textContent='以下为示例'
+fill({title:h,square:h.split('，')[0],cards:[[h,'示例排版 · 在左侧输入自己的内容'],['一页一个细节','上传实拍图或截图，再调整文字。']]})
+$('hint').textContent='示例排版 · 输入自己的内容开始创作'
+</script></html>
